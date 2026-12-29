@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>AXOMVERSE – The Living Map of Assam</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;700&display=swap">
+<style>
+:root{--bg:#f7fbff;--ink:#0a2147;--mut:#526a8c;--glass:rgba(255,255,255,.66);--line:rgba(40,100,190,.22);--acc:#0878d8;--land:#dcecff}
+[data-theme=dark]{--bg:#06122b;--ink:#eaf5ff;--mut:#93abcc;--glass:rgba(17,38,76,.62);--line:rgba(150,210,255,.22);--acc:#35d3ff;--land:#0d2450}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;font:15px/1.45 Outfit,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+#map{position:fixed;inset:0;background:radial-gradient(circle at 50% 40%,var(--land),var(--bg) 75%)}
+.g{position:fixed;z-index:1000;background:var(--glass);backdrop-filter:blur(18px) saturate(1.5);-webkit-backdrop-filter:blur(18px) saturate(1.5);border:1px solid var(--line);border-radius:22px;box-shadow:0 12px 36px rgba(3,20,55,.2),inset 0 1px 0 rgba(255,255,255,.3)}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer;background:transparent;border:1px solid var(--line);border-radius:14px;padding:7px 12px}
+button.on{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+:focus-visible{outline:2px solid var(--acc)}
+#top{top:calc(10px + env(safe-area-inset-top));left:10px;right:10px;padding:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#top b{font-size:19px;letter-spacing:.12em}#top small{color:var(--mut);display:block;font-size:11px}
+#q{flex:1;min-width:130px;background:transparent;border:1px solid var(--line);border-radius:14px;padding:8px 12px}
+#hits{flex-basis:100%;max-height:35vh;overflow:auto}#hits button{display:block;width:100%;text-align:left;margin-top:4px}
+#nav{bottom:calc(10px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;gap:2px;padding:6px;width:max-content;max-width:calc(100% - 16px)}
+#nav button{border:0;padding:8px 9px;font-size:13px}
+#sheet{right:10px;top:96px;bottom:80px;width:370px;padding:16px;overflow:auto;transition:transform .35s cubic-bezier(.2,.8,.2,1),opacity .25s}
+#sheet.off{transform:translateX(110%);opacity:0;pointer-events:none}
+#grab{display:none}
+h2{margin:0 0 8px;font-weight:700}h3{margin:16px 0 6px;font-size:15px}p{margin:6px 0;color:var(--mut)}a{color:var(--acc)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.c{border:1px solid var(--line);border-radius:16px;padding:9px}.c small{color:var(--mut);display:block}.c strong{font-size:18px}
+.bar{height:8px;border-radius:8px;background:var(--acc);transition:width .6s}
+label.r{display:flex;justify-content:space-between;padding:7px 0}
+select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px}
+#status{left:10px;bottom:80px;padding:7px 12px;font-size:12px;max-width:60vw;border-radius:14px}
+#mark{position:fixed;right:12px;bottom:4px;z-index:999;font-size:11px;color:var(--mut);pointer-events:none}
+.leaflet-tooltip.dn{background:none;border:0;box-shadow:none;color:var(--ink);font-weight:500;font-size:11px;text-shadow:0 0 4px var(--bg)}
+.leaflet-tooltip.dn:before{display:none}
+.river{stroke-dasharray:9 5;animation:flow 1.6s linear infinite}@keyframes flow{to{stroke-dashoffset:-28}}
+@media(max-width:700px){#sheet{left:0;right:0;top:auto;width:auto;height:52vh;bottom:0;padding-bottom:90px;border-radius:26px 26px 0 0}#sheet.off{transform:translateY(110%)}#sheet.tall{height:80vh}#grab{display:block;width:100%;border:0;padding:0 0 10px;touch-action:none}#grab i{display:block;width:44px;height:5px;margin:auto;border-radius:5px;background:var(--mut)}#status{bottom:78px}#top small{display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<div id="map"></div>
+<header class="g" id="top"><div><b>AXOMVERSE</b><small>The Living Map of Assam</small></div>
+<input id="q" type="search" placeholder="Search districts, rivers, roads…" aria-label="Search">
+<button id="theme" aria-label="Switch theme">◐</button><button id="home" title="Reset map">⌂</button><button id="full" title="Fullscreen">⛶</button><div id="hits"></div></header>
+<nav class="g" id="nav"></nav>
+<aside class="g off" id="sheet"><button id="grab" aria-label="Expand or close panel"><i></i></button><button id="x" style="float:right">Close</button><div id="body"></div></aside>
+<div class="g" id="status" role="status">Loading…</div>
+<div id="mark">Created by Gitartha</div>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/osmtogeojson@3.0.0-beta.5/osmtogeojson.js"></script>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),fmt=n=>n==null?'Unavailable':Math.round(n).toLocaleString('en-IN');
+const map=L.map('map',{preferCanvas:true,zoomControl:false,zoomSnap:.25}).setView([26.2,92.9],7);
+map.attributionControl.setPosition('bottomleft').addAttribution('© OpenStreetMap contributors (ODbL), Wikidata (CC0)');
+const svg=L.svg(),HOME=L.latLngBounds([24.1,89.7],[28,96.1]);map.fitBounds(HOME);
+let D=[],cur=null,metric='',pick=[],loaded={},note='';
+const S={bounds:1,names:1,roads:0,rivers:0,gov:0,health:0,heat:0};
+const G={bounds:L.layerGroup(),roads:L.layerGroup(),rivers:L.layerGroup(),gov:L.layerGroup(),health:L.layerGroup()};
+const items={roads:[],rivers:[],gov:[],health:[]},filt={gov:'',health:''};
+const say=t=>{$('#status').textContent=t;$('#status').hidden=!t};
+const AREA='[out:json][timeout:180];area["ISO3166-2"="IN-AS"]->.a;';
+async function over(q){let err;for(const u of ['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter']){try{const r=await fetch(u,{method:'POST',referrerPolicy:'origin',body:new URLSearchParams({data:q})});if(!r.ok)throw Error('HTTP '+r.status);const j=await r.json();if(j.remark&&/error/i.test(j.remark))throw Error('server timed out');return j}catch(e){err=Error(new URL(u).hostname+': '+e.message)}}if(!/^https?:$/.test(location.protocol))err=Error(err.message+'. Opened as a local file, which the main map server refuses. Host this page on a web address (see instructions)');throw err}
+
+/* geometry */
+const polys=g=>g.type==='Polygon'?[g.coordinates]:g.coordinates;
+function inRing(x,y,r){let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const[a,b]=r[i],[d,e]=r[j];if((b>y)!==(e>y)&&x<(d-a)*(y-b)/(e-b)+a)c=!c}return c}
+const inside=(x,y,g)=>polys(g).some(p=>inRing(x,y,p[0])&&!p.slice(1).some(h=>inRing(x,y,h)));
+function innerPoint(g){const r=polys(g).map(p=>p[0]).sort((a,b)=>b.length-a.length)[0],ys=r.map(p=>p[1]),y=(Math.min(...ys)+Math.max(...ys))/2,xs=[];for(let i=1;i<r.length;i++){const[a,b]=r[i-1],[c,d]=r[i];if((b>y)!==(d>y))xs.push(a+(c-a)*(y-b)/(d-b))}xs.sort((a,b)=>a-b);return[(xs[0]+xs[1])/2,y]}
+function km2(g){const rad=Math.PI/180,ring=r=>{let s=0;for(let i=1;i<r.length;i++)s+=(r[i][0]-r[i-1][0])*rad*(2+Math.sin(r[i-1][1]*rad)+Math.sin(r[i][1]*rad));return Math.abs(s*6371*6371/2)};return polys(g).reduce((t,p)=>t+ring(p[0])-p.slice(1).reduce((a,h)=>a+ring(h),0),0)}
+const districtAt=(lat,lon)=>D.find(d=>inside(lon,lat,d.geo));
+
+/* districts */
+async function init(){say('Loading district boundaries from OpenStreetMap…');
+try{const j=await over(AREA+'(rel(area.a)["boundary"="administrative"]["admin_level"="5"];rel["ISO3166-2"="IN-AS"];);out body;>;out skel qt;');
+const F=osmtogeojson(j).features.filter(f=>/Polygon/.test(f.geometry.type)),state=F.find(f=>f.properties['ISO3166-2']==='IN-AS');
+D=F.filter(f=>f.properties.admin_level==='5'&&(!state||inside(...innerPoint(f.geometry),state.geometry))).map(f=>{const t=f.properties;return{name:(t['name:en']||t.name||'Unnamed').replace(/ district$/i,''),qid:t.wikidata,geo:f.geometry,area:km2(f.geometry),areaSrc:'calculated from OSM boundary'}}).sort((a,b)=>a.name.localeCompare(b.name));
+D.forEach(d=>{d.layer=L.geoJSON(d.geo).getLayers()[0];d.layer.on('click',()=>openDistrict(d)).on('mouseover',()=>d.layer.setStyle({weight:3})).on('mouseout',paint);d.layer.bindTooltip(esc(d.name),{permanent:true,direction:'center',className:'dn'});G.bounds.addLayer(d.layer)});
+if(!D.length)throw Error('no districts returned');
+note=D.length===35?'':`OpenStreetMap returned ${D.length} districts, not the expected 35. Check against official records.`;
+apply();say(note);await facts()}catch(e){say('Could not load districts ('+e.message+'). Tap ⌂ to retry.')}}
+async function facts(){const ids=D.filter(d=>d.qid).map(d=>'wd:'+d.qid).join(' ');
+try{const q=`SELECT ?d ?p ?t ?m ?f ?hqLabel WHERE{VALUES ?d{${ids}} OPTIONAL{?d p:P1082 ?s.?s a wikibase:BestRank;ps:P1082 ?p.OPTIONAL{?s pq:P585 ?t}OPTIONAL{?s pq:P1540 ?m}OPTIONAL{?s pq:P1539 ?f}}OPTIONAL{?d wdt:P36 ?hq}SERVICE wikibase:label{bd:serviceParam wikibase:language "en"}}`;
+const r=await fetch('https://query.wikidata.org/sparql?format=json&query='+encodeURIComponent(q));if(!r.ok)throw Error();
+for(const b of (await r.json()).results.bindings){const d=D.find(x=>b.d.value.endsWith('/'+x.qid));if(!d)continue;if(b.hqLabel)d.hq=b.hqLabel.value;const y=b.t?+b.t.value.slice(0,4):0;if(b.p&&(d.pop==null||y>d.yr)){d.pop=+b.p.value;d.yr=y;d.male=b.m?+b.m.value:null;d.female=b.f?+b.f.value:null;d.src='Wikidata'}}paint()}catch(e){say('Population figures could not be loaded. Import a CSV from the Data tab.')}}
+const val=(d,k)=>k==='density'?(d.pop?d.pop/d.area:null):k==='govN'?count(d,'gov'):k==='healthN'?count(d,'health'):d[k];
+const count=(d,k)=>loaded[k]===true?items[k].filter(i=>i.d===d).length:null;
+function paint(){const k=S.heat?metric||'pop':null,max=k?Math.max(...D.map(d=>val(d,k)||0)):0,dark=document.documentElement.dataset.theme==='dark';
+D.forEach(d=>{const v=k&&val(d,k);d.layer.setStyle({color:dark?'#6fc8ff':'#1668bd',weight:d===cur?3.5:S.bounds?1:0,opacity:S.bounds?.9:0,fillColor:v?`hsl(${190+35*v/max} 85% ${75-45*v/max}%)`:k?'#888':'#19a7e8',fillOpacity:v?.75:d===cur?.25:.07});S.names?d.layer.openTooltip():d.layer.closeTooltip()})}
+
+/* thematic layers */
+const Q={roads:AREA+'way(area.a)["highway"~"^(motorway|trunk|primary|secondary)$"];out tags geom;',
+rivers:AREA+'way(area.a)["waterway"="river"];out tags geom;',
+gov:AREA+'(nwr(area.a)["amenity"~"^(school|college|university)$"]["operator:type"~"^(government|public)$"];nwr(area.a)["amenity"~"^(school|college|university)$"]["name"~"Govt|Government",i];nwr(area.a)["office"="government"];nwr(area.a)["amenity"~"^(townhall|courthouse|police|post_office)$"];);out center tags;',
+health:AREA+'(nwr(area.a)["amenity"~"^(hospital|clinic)$"]["operator:type"~"^(government|public)$"];nwr(area.a)["amenity"~"^(hospital|clinic|doctors)$"]["name"~"Govt|Government|Civil Hospital|District Hospital|Medical College|PHC|CHC|Primary Health|Community Health|State Dispensary",i];);out center tags;'};
+const roadType=t=>/^NH/i.test(t.ref)?['National Highway','#ff9f1c',3.5]:/^SH/i.test(t.ref)?['State Highway','#c56cf0',2.5]:/^(trunk|primary|motorway)$/.test(t.highway)?['Other main road','#5b8def',2]:['District or secondary road','#7d93ad',1.2];
+function category(k,t){const n=t.name||'';if(k==='health')return /medical college/i.test(n)?'Medical college':/district hospital/i.test(n)?'District hospital':/civil/i.test(n)?'Civil hospital':/CHC|community health/i.test(n)?'CHC':/PHC|primary health/i.test(n)?'PHC':t.amenity==='hospital'?'Other hospital':'Other health facility';return t.office?'Government office':({school:'School',college:'College',university:'University'})[t.amenity]||'Public institution'}
+async function load(k){if(loaded[k])return;loaded[k]='busy';say('Loading '+k+'… this can take a minute.');
+try{const j=await over(Q[k]);for(const e of j.elements){const t=e.tags||{};let o;
+if(e.geometry){const ll=e.geometry.map(p=>[p.lat,p.lon]),river=k==='rivers',rt=!river&&roadType(t),name=t['name:en']||t.name||t.ref||(river?'Unnamed river':'Unnamed road');
+o={name:[t.ref,name!==t.ref&&name].filter(Boolean).join(' · '),ll,t,cat:river?'River':rt[0]};o.layer=L.polyline(ll,river?{renderer:svg,color:'#12b9e8',weight:/brahmaputra|barak/i.test(name)?4:1.5,className:/brahmaputra|barak/i.test(name)?'river':''}:{color:rt[1],weight:rt[2]})}
+else{const lat=e.lat??e.center.lat,lon=e.lon??e.center.lon;o={name:t['name:en']||t.name||'Unnamed facility',ll:[[lat,lon]],t,d:districtAt(lat,lon),cat:category(k,t)};if(!o.d)continue;o.layer=L.circleMarker([lat,lon],{radius:k==='health'?6:5,color:'#fff',weight:1.5,fillColor:k==='health'?'#ff4f6d':'#0a84ff',fillOpacity:.95})}
+o.k=k;o.layer.on('click',ev=>{L.DomEvent.stop(ev);openItem(o)});items[k].push(o)}
+loaded[k]=true;draw(k);say(note);paint();if(cur)openDistrict(cur,1)}catch(e){loaded[k]=false;S[k]=0;apply();say('Could not load '+k+' ('+e.message+'). Try the switch again.')}}
+function draw(k){G[k].clearLayers();items[k].forEach(i=>(!filt[k]||i.cat===filt[k])&&G[k].addLayer(i.layer))}
+function apply(){for(const k in G){const on=k==='bounds'?S.bounds||S.names||S.heat:S[k];on?G[k].addTo(map):G[k].remove();if(S[k]&&Q[k])load(k)}paint()}
+
+/* panel */
+const show=h=>{$('#body').innerHTML=h;$('#sheet').classList.remove('off')},close=()=>{$('#sheet').classList.add('off');$('#sheet').classList.remove('tall');cur=null;paint()};
+const card=(a,b)=>`<div class="c"><small>${a}</small><strong>${esc(b)}</strong></div>`;
+const need=(d,k)=>count(d,k)??'Turn on layer';
+function openDistrict(d,keep){cur=d;const through=k=>loaded[k]===true?[...new Set(items[k].filter(i=>i.ll.some((p,n)=>n%5===0&&inside(p[1],p[0],d.geo))).map(i=>i.name))].filter(n=>!/Unnamed/.test(n)).join(', ')||'None mapped':'Turn on the layer to list';
+show(`<h2>${esc(d.name)}</h2><div class="grid">${card('Population'+(d.yr?' ('+d.yr+')':''),fmt(d.pop))}${card('Area, km²',fmt(d.area))}${card('Density per km²',fmt(val(d,'density')))}${card('Headquarters',d.hq||'Unavailable')}${card('Male',fmt(d.male))}${card('Female',fmt(d.female))}${card('Mapped institutions',need(d,'gov'))}${card('Mapped health sites',need(d,'health'))}</div><p>Population: ${d.src||'no source loaded'}. Area: ${d.areaSrc}. Counts are OpenStreetMap entries, not official totals.</p><h3>Roads</h3><p>${esc(through('roads'))}</p><h3>Rivers</h3><p>${esc(through('rivers'))}</p><button id="zoom">Explore district</button> <button id="cmp">Add to compare</button>`);
+$('#zoom').onclick=()=>{map.flyToBounds(d.layer.getBounds(),{padding:[30,30]});S.gov=S.health=1;apply()};$('#cmp').onclick=()=>{pick=[...new Set([...pick,d.name])];tab('Compare')};
+if(!keep)map.flyToBounds(d.layer.getBounds(),{paddingTopLeft:[20,90],paddingBottomRight:innerWidth>700?[390,80]:[20,innerHeight*.52]});paint()}
+function openItem(o){const t=o.t,web=t.website||t['contact:website'],row=(a,b)=>`<p><b>${a}:</b> ${esc(b||'Unavailable')}</p>`;let h=`<h2>${esc(o.name)}</h2>`+row('Category',o.cat);
+if(o.k==='rivers'){const ds=D.filter(d=>items.rivers.some(i=>i.name===o.name&&i.ll.some((p,n)=>n%5===0&&inside(p[1],p[0],d.geo))));h+=row('Districts',ds.map(d=>d.name).join(', '))+row('River system',t.destination)+row('Official length',null)}
+else if(o.k==='roads')h+=row('Number',t.ref)+row('Surface',t.surface)+row('Lanes',t.lanes);
+else h+=row('District',o.d.name)+row('Address',t['addr:full']||[t['addr:street'],t['addr:city'],t['addr:postcode']].filter(Boolean).join(', '))+row('Phone',t.phone||t['contact:phone'])+(/^https?:/.test(web)?`<p><a href="${esc(web)}" target="_blank" rel="noopener">Official website</a></p>`:row('Website',null))+'<button id="dist">View district</button>';
+show(h+'<p>Source: OpenStreetMap community data, not officially verified.</p>');const b=$('#dist');if(b)b.onclick=()=>openDistrict(o.d)}
+
+const MET={pop:'Population',area:'Area, km²',density:'Density per km²',male:'Male',female:'Female',govN:'Mapped institutions',healthN:'Mapped health sites'};
+function chart(list,k,base){const max=Math.max(1,...list.map(d=>val(d,k)||0));return`<h3>${MET[k]}</h3>`+list.map(d=>{const v=val(d,k),b=base&&val(base,k),diff=base&&d!==base&&v!=null&&b?` (${v>=b?'▲':'▼'} ${Math.abs((v-b)/b*100).toFixed(0)}%)`:'';return`<div>${esc(d.name)}: ${fmt(v)}${diff}<div class="bar" style="width:${(v||0)/max*100}%"></div></div>`}).join('')}
+const TABS={
+Layers(){const N={roads:'Roads',rivers:'Rivers',gov:'Government institutions',health:'Government healthcare',bounds:'District boundaries',names:'District names',heat:'Population heatmap'};
+const cats=k=>loaded[k]===true?`<h3>${N[k]} type</h3><select data-f="${k}"><option value="">All types</option>${[...new Set(items[k].map(i=>i.cat))].map(c=>`<option ${filt[k]===c?'selected':''}>${c}</option>`).join('')}</select>`:'';
+show('<h2>Layers</h2>'+Object.keys(N).map(k=>`<label class="r">${N[k]}<input type="checkbox" data-l="${k}" ${S[k]?'checked':''}></label>`).join('')+`<button data-all="1">Show all</button> <button data-all="0">Hide all</button> <button data-all="r">Reset</button><h3>Heatmap measure</h3><select id="met">${['pop','density','male','female'].map(k=>`<option value="${k}" ${metric===k?'selected':''}>${MET[k]}</option>`).join('')}</select><p>Light blue is low, deep blue is high, grey is no data. Years shown per district; Wikidata figures may differ from Census tables.</p>`+cats('gov')+cats('health')+'<h3>Legend</h3><p>Orange: National Highway. Violet: State Highway. Blue: other main road. Grey: secondary. Cyan: river. Blue dot: institution. Red dot: health.</p>');
+document.querySelectorAll('[data-l]').forEach(e=>e.onchange=()=>{S[e.dataset.l]=+e.checked;apply()});
+document.querySelectorAll('[data-f]').forEach(e=>e.onchange=()=>{filt[e.dataset.f]=e.value;draw(e.dataset.f)});
+document.querySelectorAll('[data-all]').forEach(e=>e.onclick=()=>{const m=e.dataset.all;for(const k in S)S[k]=m==='r'?+(k==='bounds'||k==='names'):+m;apply();TABS.Layers()});
+$('#met').onchange=e=>{metric=e.target.value;S.heat=1;apply();TABS.Layers()}},
+Compare(){const list=D.filter(d=>pick.includes(d.name));
+show(`<h2>Compare districts</h2><select id="add"><option value="">Add a district…</option>${D.map(d=>`<option>${esc(d.name)}</option>`).join('')}</select><p>${list.map(d=>`<button data-rm="${esc(d.name)}">${esc(d.name)} ✕</button>`).join(' ')}</p>${list.length<2?'<p>Choose at least two districts.</p>':'<button id="counts">Load facility counts</button>'+Object.keys(MET).map(k=>chart(list,k,list[0])).join('')+`<p>Differences are against ${esc(list[0].name)}. Population years: ${list.map(d=>esc(d.name)+' '+(d.yr||'unknown')).join(', ')}. Area from OSM boundaries. Facility counts from OSM.</p>`}`);
+$('#add').onchange=e=>{if(e.target.value)pick=[...new Set([...pick,e.target.value])];TABS.Compare()};
+document.querySelectorAll('[data-rm]').forEach(e=>e.onclick=()=>{pick=pick.filter(n=>n!==e.dataset.rm);TABS.Compare()});
+const c=$('#counts');if(c)c.onclick=async()=>{await load('gov');await load('health');TABS.Compare()}},
+Data(){const tot=k=>loaded[k]===true?items[k].length:'Not loaded',uniq=k=>loaded[k]===true?new Set(items[k].map(i=>i.name)).size:'Not loaded',top=k=>chart([...D].filter(d=>val(d,k)).sort((a,b)=>val(b,k)-val(a,k)).slice(0,8),k);
+show(`<h2>Dashboard</h2><div class="grid">${card('Districts',D.length)}${card('Institutions',tot('gov'))}${card('Health sites',tot('health'))}${card('Named rivers',uniq('rivers'))}${card('Named roads',uniq('roads'))}</div>${top('pop')}${top('density')}<h3>Import official figures</h3><p>CSV with header district,population,year,male,female. Names must match the map.</p><input type="file" id="csv" accept=".csv"><p>Fetched live on ${new Date().toLocaleDateString('en-IN')} from OpenStreetMap and Wikidata.</p>`);
+$('#csv').onchange=async e=>{const rows=(await e.target.files[0].text()).trim().split(/\r?\n/).slice(1);let n=0;rows.forEach(r=>{const[name,p,y,m,f]=r.split(',').map(s=>s.trim()),d=D.find(x=>x.name.toLowerCase()===name.toLowerCase());if(d&&+p){Object.assign(d,{pop:+p,yr:+y||0,male:+m||null,female:+f||null,src:'your imported CSV'});n++}});paint();TABS.Data();say(`Updated ${n} of ${rows.length} rows.`)}}};
+const MODE={Roads:'roads',Rivers:'rivers',Institutions:'gov',Health:'health'};
+function tab(n){document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.textContent===n));
+if(MODE[n]){for(const k of Object.values(MODE))S[k]=+(k===MODE[n]);close();apply();map.flyToBounds(HOME)}else{cur=null;TABS[n]()}}
+$('#nav').innerHTML=[...Object.keys(MODE),'Layers','Compare','Data'].map(n=>`<button>${n==='Institutions'?'Institutions':n}</button>`).join('');
+$('#nav').style.overflowX='auto';
+document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>tab(b.textContent));
+
+$('#q').oninput=e=>{const q=e.target.value.toLowerCase(),seen=new Set(),res=[];if(q.length>1){for(const d of D)if(d.name.toLowerCase().includes(q))res.push([d.name,'District',()=>openDistrict(d)]);
+for(const i of Object.values(items).flat()){if(res.length>20)break;if(i.name.toLowerCase().includes(q)&&!seen.has(i.name)){seen.add(i.name);res.push([i.name,i.cat,()=>{S[i.k]=1;filt[i.k]='';draw(i.k);apply();map.flyToBounds(L.latLngBounds(i.ll),{maxZoom:14});openItem(i)}])}}}
+$('#hits').innerHTML=res.map((r,n)=>`<button data-h="${n}">${esc(r[0])} <small>${r[1]}</small></button>`).join('')||(q.length>1?'<p>No match. Turn on a layer to search its places.</p>':'');
+document.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{$('#hits').innerHTML='';res[b.dataset.h][2]()})};
+let theme='dark';try{theme=localStorage.axom||theme}catch(e){}
+const setTheme=t=>{theme=t;document.documentElement.dataset.theme=t;try{localStorage.axom=t}catch(e){}paint()};setTheme(theme);
+$('#theme').onclick=()=>setTheme(theme==='dark'?'light':'dark');
+$('#home').onclick=()=>{close();map.flyToBounds(HOME);if(!D.length)init()};
+$('#full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();
+$('#x').onclick=close;
+let y0=null;$('#grab').onpointerdown=e=>{y0=e.clientY;e.target.setPointerCapture(e.pointerId)};
+$('#grab').onpointerup=e=>{if(y0==null)return;const dy=e.clientY-y0,s=$('#sheet').classList;y0=null;if(dy>60)s.contains('tall')?s.remove('tall'):close();else s.toggle('tall',dy<-30||!s.contains('tall'))};
+init();
+</script></body></html>
